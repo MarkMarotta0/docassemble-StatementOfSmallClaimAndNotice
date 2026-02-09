@@ -4,6 +4,7 @@ include:
   - docassemble.MassAccess:massaccess.yml
   - docassemble.ALAffidavitOfIndigency:affidavit_body.yml
   - docassemble.MATCTheme:matc_theme.yml
+#  - docassemble.MilitaryAffidavit:military_affidavit.yml
 ---
 metadata:
   title: >-
@@ -62,7 +63,7 @@ code: |
   AL_DEFAULT_STATE = "MA"
 ---
 code: |
-  github_repo_name =  'docassemble-StatementOfSmallClaimAndNotice'
+  github_repo_name =  'docassemble-MATCSmallClaims'
 ---
 code: |
   interview_short_title = "File a Small Claim"
@@ -73,7 +74,7 @@ code: |
 objects:
   - users: ALPeopleList.using(complete_attribute=['name.first', 'address.address', 'phone_number'])
   - attorneys: ALPeopleList.using(complete_attribute=['bbo_number', 'address.address', 'phone_number'])
-  - other_parties: ALPeopleList.using(there_are_any=True, complete_attribute=['address.address', 'phone_number', 'is_current_military'])
+  - defendants: ALPeopleList.using(there_are_any=True,complete_attribute=['name.first', 'address.address', 'phone_number', 'email'])
   - exhibit_attachment: ALExhibitDocument.using(
           title="Exhibits",
           filename="exhibits",
@@ -97,7 +98,7 @@ sections:
 #################### Interview order #####################
 id: interview_order_statement_of_small_claim_and_notice
 code: |
-  allowed_courts = ['Boston Municipal Court', 'District Court', 'Housing Court']
+  allowed_courts = ['District Court', 'Boston Municipal Court', 'Housing Court']
   
   nav.set_section("introduction")
   terms_accepted
@@ -129,12 +130,12 @@ code: |
 
   nav.set_section("defendant_info")
   defendants.gather()
-  
+  defendants
+  defendants[0].name.full()
   defendants[0].address.address
   defendants[0].phone_number
-  other_parties[0].is_current_military
-  defendants[0].is_current_military
-  
+  defendants[0].email
+
   nav.set_section("court_selection")
   set_parts(subtitle=str(users))
   set_progress(42)
@@ -151,13 +152,13 @@ code: |
   mediation_requested
   trial_court
   set_progress(56)
-
+  
   nav.set_section("wants_fee_waiver")
   if wants_fee_waiver:
     is_indigent
     set_fee_waiver_defaults
 
-  users[0].signature
+  plaintiffs[0].signature
   signature_date
   nav.set_section("review_small_claims")
   users[0].states_above_true
@@ -172,7 +173,7 @@ code: |
   small_claims_intro
   signature_date
   small_claims_preview_question
-  users[0].signature
+  plaintiffs[0].signature
   store_variables_snapshot(
       persistent=True,
       data={
@@ -226,6 +227,7 @@ subquestion: |
   3. The military status of the people on the other side of your claim, to confirm that they are not on active duty while the claim is being decided.
   
   When you finish the interview, you can:
+ 
   1.  File your claim electronically, or  
   2.  Download and print your forms to bring to the court in person 
 
@@ -272,7 +274,7 @@ question: |
   % if i == 0:
   What is your name?
   % else:
-  Name of the first ${ noun_plural(attorneys.object_name(), 1) }
+  Name of the ${ ordinal(i) } ${ noun_plural(attorneys.object_name(), 1) }
   % endif
 fields:
   - code: |
@@ -315,10 +317,10 @@ subquestion: |
 fields:
   - Phone: attorneys[i].phone_number
     required: False
-  - Email: attorneys[i].email_address
+  - Email: attorneys[i].email
     required: False
 validation code: |
- if not attorneys[i].email_address and not attorneys[i].phone_number:
+ if not attorneys[i].email and not attorneys[i].phone_number:
     validation_error("Please provide at least one contact method: email or phone number.")
 ---
 generic object: ALPeopleList
@@ -344,7 +346,7 @@ question: |
     % if al_person_answering == "attorney":
     What is the ${ ordinal(i) } plaintiff's name?
     % else:
-    What is the name of the ${ ordinal_number(i) } plaintiff?
+    What is the name of the ${ ordinal_number(i + 1) } plaintiff?
     % endif
   % endif
 fields:
@@ -468,17 +470,6 @@ validation code: |
       (not showifdef('users[i].other_contact_method'))):
     validation_error(word("You need to provide at least one contact method."), field="users[i].other_contact_method")
 ---
-id: any other opposing parties
-question: |
-  % if user_started_case:
-  Is there anyone else on the other side of your claim?
-  % else:
-  Is there anyone else on your side of the claim?
-  % endif
-fields:
-  - no label: defendants.there_is_another
-    datatype: yesnoradio
----
 id: any other plaintiffs
 question: |
   % if al_person_answering == "attorney":
@@ -487,7 +478,7 @@ question: |
   Is there anyone else on your side of the case?
   % endif
 subquestion: |
-  % if len(users.elements) > 1:  
+  % if len(users.elements) > 0:  
   So far, you have told us about ${comma_and_list(users.complete_elements())}.
   % endif
 fields:
@@ -529,11 +520,13 @@ subquestion: |
     You can file a small claim in one of three departments, including the District Court, Boston Municipal Court, or Housing Court.
 
   You may file your small claim in a District or Boston Municipal Court where:
+  
   - at least one plaintiff lives, works, or has a place of business or
   - at least one defendant lives, works, or has a place of business or
   - the rental property is located, if your claim is for a landlord-tenant issue.
 
   You may file your small claim in a Housing Court where:
+  
   - the rental property is located, if your claim is for a landlord-tenant issue.
 fields:
   - no label: trial_court
@@ -569,8 +562,7 @@ content: |
 template: address_help_template
 subject: Why we ask for your address
 content: |
-  - Your address helps determine which Massachusetts court can hear your case.
-  - Filing location usually depends on:
+ Your address helps determine which Massachusetts court can hear your case. Filing location usually depends on:
     
     1. The court must be in the **county where the defendant lives**, or  
     2. Where the **claim or incident occurred**.
@@ -601,7 +593,7 @@ subquestion: |
 
   If a law allows you to ask the court to award double or triple the amount of money that you are owed, then you should also explain how the defendant harmed you and why the court should award you more money damages for that harm.
 
-  You will be able to attach supporting documents on the next screen.
+  You will be able to attach supporting documents before submitting this form.
 fields:
   - Reason for your claim: plaintiffs_claim
     input type: area
@@ -627,6 +619,7 @@ fields:
     datatype: currency
     input type: hidden
     min: 0
+    default: 0
   - html: |
       <div class="da-container row">
         <span for="court_costs_display" class="col-md-4 datext-right">Filing fee</span>
@@ -654,29 +647,38 @@ script: |
       },
       {
         min: 5001,
-        max: "none",
+        max: Infinity,
         fee: 150,
       }
     ];
   
     function getFilingFee() {
-      let claimAmount = val("claim_amount");
-      if (!claimAmount) {
-        setField("court_costs", null);
+      let claimAmount = parseFloat(val("claim_amount"));
+      if (!claimAmount || isNaN(claimAmount)) {
+        setField("court_costs", 0);
         $("#court_costs_display").text('--');
         return;
       }
-      fees.forEach((el) => {
-        if (claimAmount >= el.min && (claimAmount <= el.max || el.max === "none")) {
+      
+      for (let i = 0; i < fees.length; i++) {
+        let el = fees[i];
+        if (claimAmount >= el.min && claimAmount <= el.max) {
           setField("court_costs", el.fee);
           $("#court_costs_display").text(el.fee);
+          // Trigger change event to ensure Docassemble registers the value
+          $(getField("court_costs")).trigger('change');
+          break;
         }
-      });
+      }
     }
-    if ($(getField("claim_amount")).val()) {
-      getFilingFee();
-    }
-    $(getField("claim_amount")).on("change", getFilingFee);
+    
+    // Initialize on page load
+    $(document).ready(function() {
+      if (val("claim_amount")) {
+        getFilingFee();
+      }
+      $(getField("claim_amount")).on("change keyup", getFilingFee);
+    });
   </script>   
 ---
 id: mediation question
@@ -695,6 +697,9 @@ content: |
  - During mediation, the parties in a lawsuit sit down with a neutral person, called a mediator, to talk out a solution to their legal problem.
  - If you try mediation and it doesn't resolve your claim, you may still take your claim to trial later.
 ---
+code: | 
+  other_parties = defendants
+---
 sets:
   - defendants[i].name.first
   - defendants[i].name.last
@@ -702,11 +707,7 @@ sets:
   - defendants[i].name.suffix
 id: names of opposing parties
 question: |
-  % if user_started_case:
   Who are you filing this claim against?
-  % else:
-  Who is filing this claim against you?
-  % endif
 
 fields:      
   - field: defendants[i].person_type
@@ -777,13 +778,13 @@ subquestion: |
 fields:
   - Phone: defendants[i].phone_number
     required: False
-  - Email: defendants[i].email_address
+  - Email: defendants[i].email
     required: False
   - Other ways to reach them: defendants[i].other_contact_method
     input type: area
     required: False
 validation code: |
-  if not defendants[i].email_address and not defendants[i].phone_number:
+  if not defendants[i].email and not defendants[i].phone_number:
       validation_error("Please provide at least one contact method: email or phone number.")  
 ---
 template: defendant_contact_template
@@ -791,53 +792,17 @@ subject: What if I don't know the defendant's contact information?
 content: |
   While you don’t have to know the defendant’s contact info right now, sharing it here can help the court process your case faster. If you don't know how to contact the defendant, leave this section blank.
 ---
-id: military_affidavit_question
-mandatory: True
-question: | 
-  % if other_parties.number() > 1:
-  Is ${other_parties[i]} in the military?
-  % else:
-  Is the defendant in the military?
+generic object: ALPeopleList
+id: any other people
+question: |
+  Do you have any other ${ noun_plural(x.object_name()) } to tell us about?
+subquestion: |
+  % if len(users.elements) > 0:  
+  So far, you have told us about ${comma_and_list(defendants.complete_elements())}.
   % endif
-subquestion: |  
-  ${collapse_template(why_military_template)}  
 fields:
-  - "Does ${other_parties[i]} currently serve in the military?": other_parties[i].is_current_military
-    datatype: yesnomaybe
-  - note: |
-      1. If you know the defendant’s **date of birth** or **social security number**, you can check their military status on the [SCRA Website](https://scra.dmdc.osd.mil/scra/#/home). If you use the SCRA Website, you must send a copy of your search results to the court. The SRCA website will create this search results certificate for you.
-      
-      2. If you don't use the SCRA Website, explain how else you know the defendant's military status. For example, you may know if the defendant is in the military just by talking with them. You can also write to a specific branch of the military, listed [here](https://www.defense.gov/Resources/Military-Departments/), to confirm whether the defendant is on active duty.
-      
-      In either case, tell us about your search results or correspondences.
-    js show if: |
-      val("other_parties[i].is_current_military") === "None"
-  - "I still don't know": still_unsure
-    datatype: yesno
-    js show if: |
-      val("other_parties[i].is_current_military") === "None"
-  - "If yes, how do you know?": other_parties[i].military_affidavit_facts
-    input type: area
-    maxlength: 1395
-    show if:
-      variable: other_parties[i].is_current_military
-      is: True
-  - "Why don't you know ${other_parties[i]}'s military status?": other_parties[i].military_affidavit_facts
-    input type: area
-    maxlength: 1395
-    js show if: | 
-      val("still_unsure") == true && val("other_parties[i].is_current_military") === "None"
-  - note: |
-      **Note:** the court may require you to post a bond or may issue other orders to protect the rights of any defendant on active military duty.
-    show if: still_unsure
----
-template: why_military_template
-subject: Why do I have to provide the defendant's military status?
-content: |
-  - **Federal law,** including the Servicemembers Civil Relief Act (SCRA), protects active-duty military members in legal cases.  
-  - If the defendant is in the military, the court may need to pause the case or take extra steps before issuing a judgment against them.  
-  - This ensures that service members are not unfairly disadvantaged while fulfilling their military duties.
-
+  - no label: x.there_is_another
+    datatype: yesnoradio
 ---
 id: wants_fee_waiver
 question: |
@@ -1113,7 +1078,31 @@ attachment:
   skip undefined: True
   docx template file: Statement_of_Small_Claim_and_Notice_of_Trial_12.8.docx
   tagged pdf: True
-  
+  fields: 
+      - "boston_municipal_court": ${ trial_court.department == "Boston Municipal Court" }    
+      - "district_court": ${ trial_court.department == "District Court" }
+      - "housing_court": ${ trial_court.department == "Housing Court" }
+      - "court_division": ${ trial_court.division }
+      - "court_division": ${ trial_court.division }
+      - "plaintiff_name": ${ users[0].name.full() }
+      - "plaintiff_address": ${ users[0].address.on_one_line() }
+      - "plaintiff_phone": ${ users[0].phone_number }
+      - "plaintiff_email": ${ users[0].email }
+      - "attorney_name": ${ attorneys[0].name.full() if attorneys.there_are_any else "" }
+      - "bbo_number": ${ attorneys[0].bbo_number if attorneys.there_are_any else "" }
+      - "attorney_address": ${ attorneys[0].address.on_one_line() if attorneys.there_are_any else "" }
+      - "attorney_phone": ${ attorneys[0].phone_number if attorneys.there_are_any else "" }
+      - "attorney_email": ${ attorneys[0].email if attorneys.there_are_any else "" }
+      - "claim_amount": ${ currency(claim_amount) }
+      - "court_costs": ${ currency(court_costs) }
+      - "plaintiffs_claim": ${ plaintiffs_claim }
+      - "plaintiff_signature": ${ users[0].signature }
+      - "signature_date": ${ signature_date }
+      - "mediation_requested": ${ mediation_requested }
+
+
+
+        
 
 
 
